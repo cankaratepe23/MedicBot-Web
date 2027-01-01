@@ -3,6 +3,7 @@ import type { Target } from './view';
 /**
  * Decides what fingers and the mouse mean in the waveform. One rule is above all others: a movement that started as one
  * thing never turns into another. After a pinch, for example, the finger that stays does nothing until all are lifted.
+ * The only exception is a second finger that comes late: as long as no cut was moved, both still zoom.
  */
 export interface PointerInput {
   kind: 'down' | 'move' | 'up' | 'cancel';
@@ -10,8 +11,10 @@ export interface PointerInput {
   x: number;
   y: number;
   isMouse: boolean;
-  /** The handle under the pointer. Only read for 'down'. */
+  /** The handle under the pointer. Only read for 'down', like `isGrip`. */
   target?: Target | null;
+  /** The pointer is where only the handle can be meant. Elsewhere, a finger that goes up or down scrolls the page. */
+  isGrip?: boolean;
 }
 
 interface Point { id: number; x: number; y: number }
@@ -19,8 +22,8 @@ interface Point { id: number; x: number; y: number }
 type Mode =
   | { kind: 'none' }
   /** Down, but it is not clear yet what it will be. */
-  | { kind: 'pressed'; at: Point; isMouse: boolean }
-  /** `from` is null until the finger really moves, so that touching a handle doesn't shift the cut. */
+  | { kind: 'pressed'; at: Point; isMouse: boolean; target: Target | null }
+  /** `from` is null until the pointer really moves, so that touching a handle doesn't shift the cut. */
   | { kind: 'handle'; target: Target; down: Point; from: number | null }
   | { kind: 'pan'; at: Point }
   | { kind: 'select'; id: number; from: number }
@@ -64,12 +67,15 @@ export function gesture(state: GestureState, input: PointerInput): [GestureState
 
   if (kind === 'down') {
     if (state.down.length === 0) {
-      return input.target
-        ? go({ kind: 'handle', target: input.target, down: at, from: null }, { do: 'grab', target: input.target })
-        : go({ kind: 'pressed', at, isMouse: input.isMouse });
+      const { target = null, isGrip, isMouse } = input;
+      return target && (isGrip || isMouse)
+        ? go({ kind: 'handle', target, down: at, from: null }, { do: 'grab', target })
+        : go({ kind: 'pressed', at, isMouse, target });
     }
-    // A second finger only means something while the first one has not moved yet.
-    return go(mode.kind === 'pressed' && !mode.isMouse ? { kind: 'pinch', a: mode.at, b: at } : mode);
+    // Fingers rarely land at the same moment.
+    if (mode.kind === 'pan' || (mode.kind === 'pressed' && !mode.isMouse)) return go({ kind: 'pinch', a: mode.at, b: at });
+    if (mode.kind === 'handle' && mode.from === null) return go({ kind: 'pinch', a: mode.down, b: at }, { do: 'drop', target: mode.target });
+    return go(mode);
   }
 
   switch (mode.kind) {
@@ -84,7 +90,10 @@ export function gesture(state: GestureState, input: PointerInput): [GestureState
       }
       if (Math.hypot(dx, dy) < touchSlop) return go(mode);
       // Mostly up or down is for the page. The browser scrolls it and sends 'cancel'.
-      return Math.abs(dx) > Math.abs(dy) ? go({ kind: 'pan', at }) : go(ignore);
+      if (Math.abs(dx) <= Math.abs(dy)) return go(ignore);
+      if (!mode.target) return go({ kind: 'pan', at });
+      const from = mode.at.x + Math.sign(dx) * Math.min(Math.abs(dx), touchSlop);
+      return go({ kind: 'handle', target: mode.target, down: mode.at, from }, { do: 'grab', target: mode.target });
     }
     case 'handle': {
       if (id !== mode.down.id) return go(mode);

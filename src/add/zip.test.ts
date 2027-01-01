@@ -20,6 +20,10 @@ test('hidden files and folders are left out', () => {
   expect(isWantedEntry('a\\b.mp3')).toBe(true);
   expect(isWantedEntry('a/.b.mp3')).toBe(false);
   expect(isWantedEntry('a.mp3/')).toBe(false);
+  // Some programs write every path like this.
+  expect(isWantedEntry('./a/b.mp3')).toBe(true);
+  expect(isWantedEntry('../b.mp3')).toBe(true);
+  expect(isWantedEntry('./.a/b.mp3')).toBe(false);
 });
 
 test('Turkish letters survive without the UTF-8 flag', () => {

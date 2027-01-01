@@ -53,7 +53,7 @@ export const Row = memo(function Row({ item, problems = [], isPlaying, isLocked,
           {extras > 0 ? `Tags (${extras})` : 'Tags'}<span className='hidden'> and aliases of {label}</span>
         </button>
         <button type='button' className='button' disabled={!canPlay || isLocked} onClick={() => onEdit(item.id)}>Edit<span className='hidden'> {label}</span></button>
-        <button type='button' className='button button--quiet button--icon' disabled={isLocked} aria-label={`Remove ${label}`} title='Remove' onClick={() => onRemove(item.id)}>
+        <button type='button' className='button button--quiet button--icon row__remove' disabled={isLocked} aria-label={`Remove ${label}`} title='Remove' onClick={() => onRemove(item.id)}>
           <Icon name='remove' />
         </button>
       </span>

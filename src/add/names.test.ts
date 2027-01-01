@@ -30,7 +30,7 @@ test('a copy gets a free name', () => {
 });
 
 const row = (id: number, name: string, more: Partial<Checked> = {}): Checked =>
-  ({ id, name, aliases: [], bytes: 1000, seconds: 2, isEdited: false, onlyFades: false, isUnreadable: false, ...more });
+  ({ id, name, aliases: [], bytes: 1000, seconds: 2, isEdited: false, onlyFades: false, isWithoutFades: false, isUnreadable: false, ...more });
 const check = (rows: Checked[], taken: string[] = []) => {
   const problems = findProblems(rows, new Set(taken));
   return rows.map(({ id }) => problems.get(id)?.map(problem => `${problem.field}${problem.isBlocking ? '!' : ''}`).join(' ') ?? '');

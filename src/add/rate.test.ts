@@ -11,9 +11,28 @@ test('wav, also with another chunk before the format', () => {
 });
 
 test('mp3, also after a tag', () => {
-  expect(sampleRateOf(bytes([0xff, 0xfb, 0x90, 0], zeros(20)))).toBe(44_100);
-  expect(sampleRateOf(bytes('ID3', [4, 0, 0, 0, 0, 1, 2], zeros(130), [0xff, 0xfb, 0x94, 0], zeros(20)))).toBe(48_000);
-  expect(sampleRateOf(bytes([0xff, 0xf3, 0x90, 0], zeros(20)))).toBe(22_050);
+  // 128 kbit/s, and 80 kbit/s for the low rate.
+  const mp3 = [[0xff, 0xfb, 0x90, 0], zeros(413)];
+  const mp3At48 = [[0xff, 0xfb, 0x94, 0], zeros(380)];
+  const lowMp3 = [[0xff, 0xf3, 0x90, 0], zeros(257)];
+  expect(sampleRateOf(bytes(...mp3, ...mp3, ...mp3, zeros(20)))).toBe(44_100);
+  expect(sampleRateOf(bytes('ID3', [4, 0, 0, 0, 0, 1, 2], zeros(130), ...mp3At48, ...mp3At48, ...mp3At48))).toBe(48_000);
+  expect(sampleRateOf(bytes(...lowMp3, ...lowMp3, ...lowMp3))).toBe(22_050);
+  // A short file, and one that begins in the middle of a frame.
+  expect(sampleRateOf(bytes(...mp3))).toBe(44_100);
+  expect(sampleRateOf(bytes([1, 2, 0xff, 0xfb, 0x94, 7], zeros(99), ...mp3, ...mp3, ...mp3))).toBe(44_100);
+});
+
+test('aac', () => {
+  // 48000 Hz, 32 bytes for each frame.
+  const frame = [[0xff, 0xf1, 0x4c, 0x80, 4, 0, 0], zeros(25)];
+  expect(sampleRateOf(bytes(...frame, ...frame, ...frame))).toBe(48_000);
+});
+
+test('packed data that looks like a frame by accident says nothing', () => {
+  let seed = 5;
+  const noise = (length: number) => Array.from({ length }, () => (seed = seed * 48271 % 2147483647) >> 8 & 255);
+  for (let i = 0; i < 50; i++) expect(sampleRateOf(bytes([0x1a, 0x45, 0xdf, 0xa3], noise(300), [0xff, 0xf3, 0x90, 0], noise(8000)))).toBe(null);
 });
 
 test('flac and ogg', () => {

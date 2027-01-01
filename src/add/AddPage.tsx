@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useBlocker, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { getSoundFile } from '../api';
 import { useSession } from '../session';
@@ -20,7 +20,7 @@ import './AddPage.css';
 const count = (number: number) => `${number} ${number === 1 ? 'sound' : 'sounds'}`;
 
 export default function AddPage() {
-  const { me, report } = useSession();
+  const { me, report, notify } = useSession();
   const list = useItems();
   const { items, isList, problems, ready, patch, append, addFiles, progress, summary, removed, hasTracks, tracks, taken } = list;
   const [player] = useState(() => new Player());
@@ -46,8 +46,10 @@ export default function AddPage() {
   useEffect(() => { if (summary) heading.current?.focus(); }, [summary]);
 
   const take = useCallback((files: File[]) => {
-    if (files.length > 0 && isAllowed && !isBusy) void addFiles(files);
-  }, [addFiles, isAllowed, isBusy]);
+    if (files.length === 0 || !isAllowed) return;
+    if (isBusy) notify('These files are not in the list. Wait until the sounds are sent, then add the files again.', 'error');
+    else void addFiles(files);
+  }, [addFiles, isAllowed, isBusy, notify]);
 
   // Dropping works everywhere on the page. Without this, the browser would leave the page and open the file.
   useEffect(() => {
@@ -89,7 +91,8 @@ export default function AddPage() {
     }).catch(report).finally(() => setLoadingFrom(false));
   }, [from, hasTracks, isAllowed, tracks, taken, append, report]);
 
-  const isUnsaved = items.length > 0;
+  const unsaved = items.filter(item => item.sending !== 'added').length;
+  const isUnsaved = unsaved > 0;
   useEffect(() => {
     if (!isUnsaved) return;
     const ask = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -97,48 +100,90 @@ export default function AddPage() {
     return () => window.removeEventListener('beforeunload', ask);
   }, [isUnsaved]);
   const blocker = useBlocker(({ currentLocation, nextLocation }) => isUnsaved && currentLocation.pathname !== nextLocation.pathname);
+  // The last sound can arrive while the question is still open.
+  useEffect(() => { if (blocker.state === 'blocked' && !isUnsaved) blocker.proceed(); }, [blocker, isUnsaved]);
 
-  const latest = useRef(items);
-  latest.current = items;
-  const playRow = useCallback((id: number) => {
-    const item = latest.current.find(other => other.id === id);
-    if (!item) return;
-    if (player.key === id) { player.stop(); return; }
+  const latest = useRef({ items, playing });
+  latest.current = { items, playing };
+  /** Counts the presses. A sound that is ready too late, after another press, doesn't play any more. */
+  const turn = useRef(0);
+  const stop = useCallback(() => {
+    turn.current++;
     player.stop();
-    player.key = id;
+    setPlaying(null);
+  }, [player]);
+  const playRow = useCallback((id: number) => {
+    const item = latest.current.items.find(other => other.id === id);
+    const wasPlaying = latest.current.playing === id;
+    stop();
+    if (!item || wasPlaying) return;
+    const own = turn.current;
     setPlaying(id);
-    const end = () => {
-      if (player.key === id) player.key = null;
-      setPlaying(now => now === id ? null : now);
-    };
+    const end = () => { if (turn.current === own) setPlaying(null); };
     // Phones only allow sound when this is called before anything is awaited.
     player.wake()
       .then(() => loadSound(item.file, true))
       .then(sound => {
-        if (player.key !== id) return;
+        if (turn.current !== own) return;
         const edit = item.edit ?? untouched(sound);
         return player.play(sound, edit, { from: edit.start, onEnd: end });
       })
       .catch(error => { end(); report(error); });
-  }, [player, report]);
+  }, [player, report, stop]);
   const openRow = useCallback((id: number) => {
-    player.stop();
+    stop();
     void navigate('/add' + window.location.search, { state: { edit: id } });
-  }, [navigate, player]);
+  }, [navigate, stop]);
+
+  // The focus must not get lost with the button of a row that goes. The next row gets it, and a row that comes back.
+  const rows = useRef<HTMLUListElement>(null);
+  const focusNext = useRef<{ index: number; isBack: boolean } | null>(null);
+  useLayoutEffect(() => {
+    if (!focusNext.current) return;
+    const { index, isBack } = focusNext.current;
+    focusNext.current = null;
+    const list = rows.current?.children;
+    const row = list?.[Math.min(index, list.length - 1)];
+    // Removing must not scroll: somebody who sorts out a long list would lose the place.
+    (row?.querySelector<HTMLElement>('.row__remove') ?? heading.current)?.focus({ preventScroll: !isBack });
+  });
+  const { remove } = list;
+  const removeItem = useCallback((id: number) => {
+    if (latest.current.playing === id) stop();
+    focusNext.current = { index: latest.current.items.findIndex(item => item.id === id), isBack: false };
+    remove(id);
+  }, [remove, stop]);
+  const lastRemoved = openedId === undefined && !isBusy ? removed.at(-1) : undefined;
+  const removedText = lastRemoved && `Removed ${lastRemoved.item.name || lastRemoved.item.file.name}.`;
+  const putBack = () => {
+    focusNext.current = { index: lastRemoved!.index, isBack: true };
+    list.putBack();
+  };
 
   const problemOf = (item: Item) => problems.get(item.id)?.find(problem => problem.isBlocking)?.text;
   const blocked = items.length - ready.length;
   const title = openedId !== undefined ? 'Edit a sound' : isList ? 'Add sounds' : 'Add a sound';
   const start = () => {
-    player.stop();
+    stop();
     void list.addAll();
+  };
+  const closeRow = () => void navigate(-1);
+
+  // The buttons of the bar take each other's place. The second press of a double click must not hit what just appeared.
+  const barStage = openedId !== undefined ? 'row' : isBusy ? 'sending' : items.length > 0 ? 'list' : 'empty';
+  const lastPress = useRef({ time: -Infinity, stage: '' });
+  const press = (action: () => void) => () => {
+    const time = performance.now();
+    if (time - lastPress.current.time < 500 && lastPress.current.stage !== barStage) return;
+    lastPress.current = { time, stage: barStage };
+    action();
   };
 
   return (
     <div className={`add${isDropping && isAllowed ? ' is-dropping' : ''}`}>
       <header className='add__head'>
         {openedId !== undefined
-          ? <button type='button' className='button button--quiet' onClick={() => void navigate(-1)}><Icon name='back' />List</button>
+          ? <button type='button' className='button button--quiet' onClick={closeRow}><Icon name='back' />List</button>
           : <Link className='button button--quiet' to='/'><Icon name='back' />Board</Link>}
         <h1 ref={heading} tabIndex={-1}>{title}</h1>
         {isAllowed && items.length > 0 && openedId === undefined && <FileButton onFiles={take} isDisabled={isBusy}>More files</FileButton>}
@@ -167,45 +212,47 @@ export default function AddPage() {
           <One key={opened.id} item={opened} problems={problems.get(opened.id)} knownTags={list.knownTags} isLocked={isBusy} player={player} onPatch={patch} />
         )}
 
-        {removed && openedId === undefined && !isBusy && (
-          <p className='add__removed' role='status'>
-            Removed {removed.item.name || removed.item.file.name}.
-            <button key={removed.item.id} type='button' className='button button--quiet' autoFocus onClick={list.putBack}>Put it back</button>
-          </p>
-        )}
-
         {isList && openedId === undefined && items.length > 0 && (
           <>
             <div className='add__common'>
               <TagInput label='Tags for all sounds' values={list.commonTags} suggestions={list.knownTags} forbidden={/:/g} onChange={list.setCommonTags} />
             </div>
-            <ul className='rows' aria-label='Sounds to add'>
+            <ul ref={rows} className='rows' aria-label='Sounds to add'>
               {items.map(item => (
                 <Row key={item.id} item={item} problems={problems.get(item.id)} isPlaying={playing === item.id} isLocked={isBusy}
-                  knownTags={list.knownTags} onPatch={patch} onPlay={playRow} onEdit={openRow} onRemove={list.remove} />
+                  knownTags={list.knownTags} onPatch={patch} onPlay={playRow} onEdit={openRow} onRemove={removeItem} />
               ))}
             </ul>
           </>
         )}
       </main>
 
-      {items.length > 0 && (
+      {/* Screen readers only notice a change in a place that was there before. */}
+      <p className='hidden' role='status'>{removedText}</p>
+      {(items.length > 0 || lastRemoved) && (
         <footer className='add__bar'>
+          {/* Not in the list, where it would move the rows under the mouse. */}
+          {lastRemoved && (
+            <p className='add__removed'>
+              <span aria-hidden='true'>{removedText}</span>
+              <button type='button' className='button button--quiet' onClick={press(putBack)}>Put it back</button>
+            </p>
+          )}
           {/* Here it can always be seen. On a phone, the field with the problem can be far up or down. */}
           {opened && problemOf(opened) && <span className='is-blocking'>{problemOf(opened)}</span>}
           {openedId !== undefined ? (
-            <button type='button' className='button button--main' onClick={() => void navigate(-1)}>Done</button>
+            <button type='button' className='button button--main' onClick={press(closeRow)}>Done</button>
           ) : progress ? (
             <>
               <progress max={progress.total} value={progress.done} aria-label='Sounds sent' />
               <span role='status'>{list.isStopping ? 'Stopping after the sounds that are being sent' : isList ? `${progress.done} of ${progress.total} sent` : 'Sending the sound'}</span>
-              {isList && <button type='button' className='button' disabled={list.isStopping} onClick={list.cancel}>Cancel</button>}
+              {isList && <button type='button' className='button' disabled={list.isStopping} onClick={press(list.cancel)}>Cancel</button>}
             </>
-          ) : (
+          ) : items.length > 0 && (
             <>
               {blocked > 0 && isList && <span>{blocked === 1 ? '1 sound needs' : `${blocked} sounds need`} a correction first.</span>}
-              {!isList && <button type='button' className='button button--quiet' onClick={() => list.remove(items[0].id)}>Remove</button>}
-              <button type='button' className='button button--main' disabled={ready.length === 0} onClick={start}>
+              {!isList && <button type='button' className='button button--quiet' onClick={press(() => removeItem(items[0].id))}>Remove</button>}
+              <button type='button' className='button button--main' disabled={ready.length === 0} onClick={press(start)}>
                 {isList ? `Add ${count(ready.length)}` : 'Add sound'}
               </button>
             </>
@@ -213,12 +260,12 @@ export default function AddPage() {
         </footer>
       )}
 
-      {isDropping && isAllowed && <div className='add__veil' aria-hidden='true'><p>Drop them anywhere</p></div>}
+      {isDropping && isAllowed && <div className='add__veil' aria-hidden='true'><p>{isBusy ? 'Wait until the sounds are sent' : 'Drop them anywhere'}</p></div>}
       {blocker.state === 'blocked' && (
         <Dialog label='Leave this page' onClose={blocker.reset}>
           <div>
             <h2>Leave without adding?</h2>
-            <p>{items.length === 1 ? '1 sound is' : `${items.length} sounds are`} not added yet and will be lost.</p>
+            <p>{unsaved === 1 ? '1 sound is' : `${unsaved} sounds are`} not added yet and will be lost.{isBusy && ' Leaving stops the upload.'}</p>
             <div className='dialog__actions'>
               <button type='button' className='button button--danger' onClick={blocker.proceed}>Leave</button>
               <button type='button' className='button' autoFocus onClick={blocker.reset}>Stay here</button>

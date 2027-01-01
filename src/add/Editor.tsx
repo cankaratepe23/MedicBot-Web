@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useSession } from '../session';
 import { Icon, type IconName } from '../ui/Icon';
 import {
@@ -42,6 +42,8 @@ export function Editor({ sound, initial, onEdit, player }: Props) {
   const [cursor, setCursor] = useState<number | null>(null);
   const [playing, setPlaying] = useState<'all' | 'first' | 'last' | null>(null);
   const [isLoop, setLoop] = useState(false);
+  /** What the button for the loudest volume has to say, as long as the sound stays like that. */
+  const [answer, setAnswer] = useState<{ edit: Edit; text: string } | null>(null);
   /** The handle that was used last. The zoom buttons aim at it. */
   const active = useRef<Target | null>(null);
   const clock = useRef<HTMLSpanElement>(null);
@@ -49,7 +51,8 @@ export function Editor({ sound, initial, onEdit, player }: Props) {
   const apply = (next: Edit, group: string | null = null) => dispatch({ next, group });
   const endStep = () => dispatch('close');
 
-  useEffect(() => {
+  // Not later: on a phone, leaving a number field and pressing "Add sound" are one event right after the other.
+  useLayoutEffect(() => {
     onEdit(edit);
     player.update(edit);
   }, [edit, onEdit, player]);
@@ -121,7 +124,11 @@ export function Editor({ sound, initial, onEdit, player }: Props) {
   const keptMs = ms(edit.end - edit.start);
   const loudest = () => {
     const volume = loudestVolume(sound.peaks, edit);
-    if (volume !== null) apply(setVolume(edit, volume));
+    const next = volume === null ? edit : setVolume(edit, volume);
+    apply(next);
+    setAnswer(volume === null ? { edit, text: 'This part is silent.' }
+      : volume > maxVolume ? { edit: next, text: `${maxVolume} dB is the most. It is still quiet.` }
+      : isSame(next, edit) ? { edit, text: 'It is already as loud as it can be.' } : null);
   };
 
   return (
@@ -181,15 +188,21 @@ export function Editor({ sound, initial, onEdit, player }: Props) {
         </div>
         <div className='editor__loud'>
           <button type='button' className='button' onMouseDown={keepFocus} onClick={loudest}>Make it as loud as it can be without clipping</button>
-          <p role='status'>{tooLoud && 'Too loud: the red parts will distort.'}</p>
+          <p role='status'>{tooLoud ? <span className='is-blocking'>Too loud: the red parts will distort.</span> : answer && isSame(answer.edit, edit) && answer.text}</p>
         </div>
       </div>
     </section>
   );
 }
 
-/** Then the space bar still plays the sound after a button was clicked, instead of pressing that button again. */
-const keepFocus = (event: MouseEvent) => event.preventDefault();
+/**
+ * Then the space bar still plays the sound after a button was clicked, instead of pressing that button again. Only a
+ * number field loses the focus, because what was typed counts from then on.
+ */
+const keepFocus = (event: MouseEvent) => {
+  event.preventDefault();
+  if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+};
 
 /** For the colored part of a slider. */
 const fill = (part: number) => ({ '--fill': `${Math.max(0, Math.min(1, part)) * 100}%` }) as React.CSSProperties;

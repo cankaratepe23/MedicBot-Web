@@ -48,6 +48,7 @@ export function Waveform(props: Props) {
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [hover, setHover] = useState<Target | null>(null);
+  const isGrabbing = useRef(false);
 
   // The listeners below are added once, and always read the newest values here.
   const live = useRef({ ...props, size });
@@ -139,7 +140,10 @@ export function Waveform(props: Props) {
           group = `drag ${nextGroup++}`;
           base = { edit: now, x: placeHandles(now, shown, room.width)[action.target].x };
           onGrab(action.target);
+          // The view must not move to the handle now, because the handle would leave the finger.
+          isGrabbing.current = true;
           element.querySelector<HTMLElement>(`[data-handle=${action.target}]`)?.focus({ preventScroll: true });
+          isGrabbing.current = false;
           setDrag({ target: action.target, x: base.x });
           break;
         case 'drag': {
@@ -213,8 +217,10 @@ export function Waveform(props: Props) {
       return hitTest(placeHandles(now, shown, room.width), x, y - rulerHeight, room.height, event.pointerType === 'mouse');
     };
     const send = (kind: PointerInput['kind'], event: PointerEvent) => {
+      const point = pointOf(event);
       const [next, action] = gesture(state, {
-        kind, id: event.pointerId, ...pointOf(event), isMouse: event.pointerType === 'mouse', target: kind === 'down' ? targetAt(event) : null,
+        kind, id: event.pointerId, ...point, isMouse: event.pointerType === 'mouse', target: kind === 'down' ? targetAt(event) : null,
+        isGrip: point.y > rulerHeight + (live.current.size?.height ?? 0),
       });
       state = next;
       if (action) act(action);
@@ -320,7 +326,7 @@ export function Waveform(props: Props) {
       style={handles ? place(handles[target]) : undefined}
       aria-label={label} aria-valuemin={0} aria-valuemax={Math.round(max)} aria-valuenow={Math.round(value)} aria-valuetext={text}
       onKeyDown={onKey(target)} onKeyUp={props.onEditEnd}
-      onFocus={() => { if (!drag) { props.onGrab(target); showSample(placeOf(target, edit)); } }}>
+      onFocus={() => { if (!isGrabbing.current) { props.onGrab(target); showSample(placeOf(target, edit)); } }}>
       {handles?.[target].isVisible && <HandleMarks box={handles[target]} isFade={target === 'fadeIn' || target === 'fadeOut'} />}
     </div>
   );

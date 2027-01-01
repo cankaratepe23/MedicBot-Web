@@ -4,7 +4,7 @@ import { useSession } from '../session';
 import { toStoredName } from '../text';
 import type { Track } from '../types';
 import { fileToSend, toChecked, type Item } from './items';
-import { findProblems, kindOf, nameFromFile } from './names';
+import { findProblems, kindOf, nameFromFile, type Problem } from './names';
 import { previewOf } from './peaks';
 import { forEachOf } from './queue';
 import { loadSound, TooLongError } from './sounds';
@@ -18,7 +18,8 @@ export interface Summary {
   isCancelled: boolean;
 }
 
-let nextId = 1;
+/** Never the same as before a reload: the browser remembers which row was open, and that row is gone then. */
+let nextId = Date.now();
 
 /** The list of sounds that will be added, and everything that happens to it. */
 export function useItems() {
@@ -31,13 +32,21 @@ export function useItems() {
   const [notes, setNotes] = useState<string[]>([]);
   const [unpacking, setUnpacking] = useState<string | null>(null);
   const [commonTags, setCommonTags] = useState<string[]>([]);
-  const [removed, setRemoved] = useState<{ item: Item; index: number } | null>(null);
+  /** The last one is the first to come back. */
+  const [removed, setRemoved] = useState<{ item: Item; index: number }[]>([]);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [isStopping, setStopping] = useState(false);
   const stopped = useRef(false);
+  const sending = useRef<AbortController | null>(null);
+  // Somebody who leaves the page during an upload wants to stop it.
+  useEffect(() => () => sending.current?.abort(), []);
+  /** Always the newest items, also when React has not drawn them yet. */
   const latest = useRef(items);
-  latest.current = items;
+  const update = useCallback((change: (all: Item[]) => Item[]) => {
+    latest.current = change(latest.current);
+    setItems(latest.current);
+  }, []);
 
   const loadTracks = useCallback(async () => {
     try {
@@ -60,11 +69,11 @@ export function useItems() {
     tracks?.forEach(track => track.tags.forEach(tag => uses.set(tag, (uses.get(tag) ?? 0) + 1)));
     return [...uses].sort((a, b) => b[1] - a[1]).map(([tag]) => tag);
   }, [tracks]);
-  const problems = useMemo(() => findProblems(items.filter(item => item.sending !== 'added').map(toChecked), taken), [items, taken]);
-  const ready = items.filter(item => !problems.get(item.id)?.some(problem => problem.isBlocking));
+  const problems = useMemo(() => problemsOf(items, taken), [items, taken]);
+  const ready = withoutProblems(items, problems);
 
   const patch = useCallback((id: number, change: Partial<Item>) =>
-    setItems(all => all.map(item => item.id === id ? { ...item, ...change } : item)), []);
+    update(all => all.map(item => item.id === id ? { ...item, ...change } : item)), [update]);
 
   const read = useCallback(async (item: Item) => {
     try {
@@ -86,13 +95,14 @@ export function useItems() {
       sending: 'no', error: null, ...details,
     }));
     if (added.length === 0) return;
+    // These tags belonged to the sounds of the last time.
+    if (latest.current.length === 0) setCommonTags([]);
     if (latest.current.length + added.length > 1) setList(true);
-    latest.current = [...latest.current, ...added];
-    setItems(all => [...all, ...added]);
+    update(all => [...all, ...added]);
     setSummary(null);
-    setRemoved(null);
+    setRemoved([]);
     added.forEach(item => void read(item));
-  }, [read]);
+  }, [read, update]);
 
   const addFiles = useCallback(async (files: File[]) => {
     const left: string[] = [];
@@ -123,23 +133,29 @@ export function useItems() {
   const remove = useCallback((id: number) => {
     const index = latest.current.findIndex(item => item.id === id);
     if (index < 0) return;
-    setRemoved({ item: latest.current[index], index });
-    const rest = latest.current.filter(item => item.id !== id);
-    latest.current = rest;
-    setItems(rest);
-  }, []);
+    const item = latest.current[index];
+    setRemoved(all => [...all, { item, index }]);
+    update(all => all.filter(other => other.id !== id));
+  }, [update]);
   const putBack = () => {
-    if (!removed) return;
-    if (items.length > 0) setList(true);
-    setItems(all => [...all.slice(0, removed.index), removed.item, ...all.slice(removed.index)]);
-    setRemoved(null);
+    const last = removed.at(-1);
+    if (!last) return;
+    const { item, index } = last;
+    if (latest.current.length > 0) setList(true);
+    update(all => [...all.slice(0, index), item, ...all.slice(index)]);
+    setRemoved(removed.slice(0, -1));
+    // What was read meanwhile found no row to write it to.
+    if (item.reading === 'waiting') void read(item);
   };
   const isEmpty = items.length === 0;
   useEffect(() => { if (isEmpty) setList(false); }, [isEmpty]);
 
   const addAll = async () => {
-    if (progress || ready.length === 0) return;
-    const chosen = ready;
+    if (sending.current) return;
+    const chosen = withoutProblems(latest.current, problemsOf(latest.current, taken));
+    if (chosen.length === 0) return;
+    const { signal } = sending.current = new AbortController();
+    const tagsForAll = isList ? commonTags : [];
     const ids = new Set(chosen.map(item => item.id));
     const known = taken;
     const why = new Map<number, string>();
@@ -149,19 +165,20 @@ export function useItems() {
     stopped.current = false;
     setStopping(false);
     setSummary(null);
-    setRemoved(null);
+    setRemoved([]);
     setNotes([]);
     setProgress({ done: 0, total: chosen.length });
-    setItems(all => all.map(item => ids.has(item.id) ? { ...item, sending: 'waiting', error: null } : item));
+    update(all => all.map(item => ids.has(item.id) ? { ...item, sending: 'waiting', error: null } : item));
 
-    await forEachOf(chosen, 2, () => stopped.current, async item => {
+    await forEachOf(chosen, 2, () => stopped.current || signal.aborted, async item => {
       patch(item.id, { sending: 'now' });
       try {
         const { file, name } = await fileToSend(item);
-        await addTrack(file, name, { name: toStoredName(item.name), aliases: item.aliases, tags: [...new Set([...item.tags, ...commonTags])] });
+        await addTrack(file, name, { name: toStoredName(item.name), aliases: item.aliases, tags: [...new Set([...item.tags, ...tagsForAll])] }, signal);
         done.add(item.id);
         patch(item.id, { sending: 'added' });
       } catch (error) {
+        if (signal.aborted) return;
         const isAnswer = error instanceof ApiError;
         if (isAnswer && error.status === 401) {
           stopped.current = true;
@@ -175,6 +192,7 @@ export function useItems() {
       setProgress({ done: done.size + why.size, total: chosen.length });
     });
 
+    if (signal.aborted) return;
     // Asking again keeps a sound from being sent twice when only the answer got lost.
     const now = await loadTracks();
     if (now) {
@@ -192,8 +210,9 @@ export function useItems() {
       failed: chosen.filter(item => why.has(item.id)).map(item => ({ name: toStoredName(item.name), why: why.get(item.id)! })),
       isCancelled: done.size + why.size < chosen.length,
     });
-    setItems(all => all.filter(item => !done.has(item.id)).map(item => ({ ...item, sending: 'no' })));
+    update(all => all.filter(item => !done.has(item.id)).map(item => ({ ...item, sending: 'no' })));
     setProgress(null);
+    sending.current = null;
   };
 
   const cancel = () => {
@@ -206,6 +225,10 @@ export function useItems() {
     remove, removed, putBack, commonTags, setCommonTags, addAll, cancel, isStopping, progress, summary,
   };
 }
+
+const problemsOf = (items: Item[], taken: ReadonlySet<string>) => findProblems(items.filter(item => item.sending !== 'added').map(toChecked), taken);
+const withoutProblems = (items: Item[], problems: Map<number, Problem[]>) =>
+  items.filter(item => !problems.get(item.id)?.some(problem => problem.isBlocking));
 
 /** Names the first few only, because there can be hundreds. */
 function listNames(names: string[]): string {

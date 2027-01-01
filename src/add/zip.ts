@@ -66,9 +66,9 @@ export async function listZip(blob: Blob): Promise<ZipEntry[]> {
 
 const parts = (path: string) => path.split(/[\\/]/);
 
-/** Folders, hidden files and the files that Macs add next to each file are not sounds. */
+/** Folders, hidden files and the files that Macs add next to each file are not sounds. Some programs start with "./". */
 export const isWantedEntry = (path: string) =>
-  isSoundName(path) && !parts(path).some(part => part.startsWith('.') || part === '__MACOSX');
+  isSoundName(path) && !parts(path).some(part => part === '__MACOSX' || (part.startsWith('.') && !/^\.\.?$/.test(part)));
 
 /** The output has the announced size and can't grow, so a file that lies about its size does no harm. */
 async function unpack(bytes: Uint8Array, size: number): Promise<Uint8Array> {

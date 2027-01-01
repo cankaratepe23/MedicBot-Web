@@ -88,8 +88,6 @@ export interface PlayOptions {
 export class Player {
   private context: AudioContext | null = null;
   private session: Session | null = null;
-  /** Which row of the list wants to play. It is set before the sound is decoded. */
-  key: number | null = null;
 
   /** Call this directly in the handler of a press, before anything is awaited. Otherwise iPhones stay silent. */
   async wake(): Promise<AudioContext> {
@@ -111,9 +109,7 @@ export class Player {
   }
 
   async play(sound: Sound, edit: Edit, { from, to, isLoop = false, onEnd }: PlayOptions) {
-    const { key } = this;
     this.stop();
-    this.key = key;
     const session: Session = { sound, edit, isLoop, passes: [], isPart: to !== undefined, timer: 0, onEnd };
     this.session = session;
     const context = await this.wake().catch(error => {
@@ -147,7 +143,6 @@ export class Player {
   };
 
   stop() {
-    this.key = null;
     const { context, session } = this;
     if (!session) return;
     this.session = null;

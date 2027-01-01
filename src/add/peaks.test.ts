@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { untouched, type Edit } from './edit';
+import { fadeAt, untouched, type Edit } from './edit';
 import { buildPeaks, clips, loudest, loudestVolume, measure, measureAll, nearestZero, previewOf } from './peaks';
 
 const wave = (length: number, period: number, size = 1) => Float32Array.from({ length }, (_, i) => Math.sin(i / period * 2 * Math.PI) * size);
@@ -50,6 +50,31 @@ test('the loudest volume counts only what is kept, with the fades', () => {
   expect(loudestVolume(peaks, faded)).toBe(6);
   expect(loudest(peaks, { ...all, start: 6000 })).toBe(0.25);
   expect(loudestVolume([buildPeaks(new Float32Array(500))], { ...all, end: 500 })).toBe(null);
+});
+
+test('the loudest place of a fade is exact, and long fades are fast', () => {
+  let seed = 3;
+  const random = () => (seed = seed * 48271 % 2147483647) / 2147483647;
+  const length = 30_011;
+  const samples = Float32Array.from({ length }, (_, i) => (random() * 2 - 1) * (0.2 + 0.8 * Math.abs(Math.sin(i / 2500))));
+  const peaks = [buildPeaks(samples)];
+  for (let i = 0; i < 100; i++) {
+    const start = Math.floor(random() * 15_000);
+    const end = start + 500 + Math.floor(random() * (length - start - 500));
+    const fadeIn = Math.floor(random() * (end - start));
+    const edit: Edit = { start, end, fadeIn, fadeOut: Math.floor(random() * (end - start - fadeIn)), volume: 0 };
+    let exact = 0;
+    for (let at = start; at < end; at++) exact = Math.max(exact, Math.abs(samples[at]) * fadeAt(edit, at));
+    expect(loudest(peaks, edit)).toBe(exact);
+  }
+
+  // Ten minutes, all of it inside the fades. Looking at every sample would take about a second.
+  const long = [buildPeaks(wave(28_800_000, 100, 0.9))];
+  const edit: Edit = { start: 0, end: 28_800_000, fadeIn: 14_400_000, fadeOut: 14_400_000, volume: 0 };
+  loudest(long, edit);
+  const before = performance.now();
+  for (let i = 0; i < 10; i++) loudest(long, { ...edit, start: i * 1000 });
+  expect((performance.now() - before) / 10).toBeLessThan(30);
 });
 
 test('the loudest volume never clips, and a little more does', () => {

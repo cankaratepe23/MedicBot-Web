@@ -55,21 +55,59 @@ const fullAacRate = (rate: number) => rate > 0 && rate <= 24_000 ? rate * 2 : ra
 
 const mpegRates = [44_100, 48_000, 32_000];
 const aacRates = [96_000, 88_200, 64_000, 48_000, 44_100, 32_000, 24_000, 22_050, 16_000, 12_000, 11_025, 8000, 7350];
+/** In kbit/s. */
+const bitrates = {
+  layer1: [0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448],
+  layer2: [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384],
+  layer3: [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
+  lowLayer1: [0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256],
+  low: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
+};
 
-function mpegRate(bytes: Uint8Array) {
-  let at = 0;
-  if (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) {
-    at = 10 + ((bytes[6] & 127) << 21 | (bytes[7] & 127) << 14 | (bytes[8] & 127) << 7 | bytes[9] & 127);
+/** The rate of the MP3 or AAC frame that starts here, and how many bytes it has. Null when no frame starts here. */
+function frameAt(bytes: Uint8Array, at: number): { rate: number; size: number; isAac: boolean } | null {
+  if (at + 6 > bytes.length || bytes[at] !== 0xff || (bytes[at + 1] & 0xe0) !== 0xe0) return null;
+  const version = bytes[at + 1] >> 3 & 3;
+  const layer = bytes[at + 1] >> 1 & 3;
+  if (layer === 0) {
+    const rate = aacRates[bytes[at + 2] >> 2 & 15];
+    const size = (bytes[at + 3] & 3) << 11 | bytes[at + 4] << 3 | bytes[at + 5] >> 5;
+    return (bytes[at + 1] & 0xf0) === 0xf0 && rate && size > 7 ? { rate, size, isAac: true } : null;
   }
-  for (const end = Math.min(bytes.length - 4, at + 8192); at < end; at++) {
-    if (bytes[at] !== 0xff || (bytes[at + 1] & 0xe0) !== 0xe0) continue;
-    const version = bytes[at + 1] >> 3 & 3;
-    const layer = bytes[at + 1] >> 1 & 3;
-    if (layer === 0 && (bytes[at + 1] & 0xf0) === 0xf0) return fullAacRate(aacRates[bytes[at + 2] >> 2 & 15] ?? 0) || null;
-    const index = bytes[at + 2] >> 2 & 3;
-    const bitrate = bytes[at + 2] >> 4;
-    if (version === 1 || layer === 0 || index === 3 || bitrate === 15 || bitrate === 0) continue;
-    return mpegRates[index] / (version === 3 ? 1 : version === 2 ? 2 : 4);
+  const isFirst = version === 3;
+  const base = mpegRates[bytes[at + 2] >> 2 & 3];
+  const table = layer === 3 ? (isFirst ? bitrates.layer1 : bitrates.lowLayer1)
+    : !isFirst ? bitrates.low : layer === 2 ? bitrates.layer2 : bitrates.layer3;
+  const bits = (table[bytes[at + 2] >> 4] ?? 0) * 1000;
+  if (version === 1 || !base || !bits) return null;
+  const rate = base / (isFirst ? 1 : version === 2 ? 2 : 4);
+  const padding = bytes[at + 2] >> 1 & 1;
+  const size = layer === 3 ? (Math.floor(12 * bits / rate) + padding) * 4
+    : Math.floor((layer === 1 && !isFirst ? 72 : 144) * bits / rate) + padding;
+  return { rate, size, isAac: false };
+}
+
+/**
+ * A file that was cut by another program can begin in the middle of a frame, so this looks a little further. But packed
+ * data of other formats also has bytes that look like a frame. Only a real one is followed by two more of the same kind.
+ */
+function mpegRate(bytes: Uint8Array) {
+  let begin = 0;
+  if (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) {
+    begin = 10 + ((bytes[6] & 127) << 21 | (bytes[7] & 127) << 14 | (bytes[8] & 127) << 7 | bytes[9] & 127);
+  }
+  for (let at = begin; at < Math.min(bytes.length, begin + 8192); at++) {
+    const frame = frameAt(bytes, at);
+    if (!frame) continue;
+    let next = at + frame.size;
+    let followers = 0;
+    while (followers < 2) {
+      const follower = frameAt(bytes, next);
+      if (follower?.rate !== frame.rate || follower.isAac !== frame.isAac) break;
+      next += follower.size;
+      followers++;
+    }
+    if (followers === 2 || (at === begin && next === bytes.length)) return frame.isAac ? fullAacRate(frame.rate) : frame.rate;
   }
   return null;
 }
