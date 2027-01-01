@@ -54,6 +54,8 @@ export interface Checked {
   isEdited: boolean;
   /** Only the fades differ from the file, and the file itself is small enough. */
   onlyFades: boolean;
+  /** The file is sent as it is, although the editor shows the fades that every sound starts with. */
+  isWithoutFades: boolean;
   isUnreadable: boolean;
 }
 
@@ -98,6 +100,8 @@ export function findProblems(rows: Checked[], taken: ReadonlySet<string>): Map<n
       block('sound', row.isEdited
         ? `The part you keep would be ${megabytes(row.bytes)}. The limit is 50 MB, so ${row.onlyFades ? 'set both fades to 0 to send the file as it is, or ' : ''}keep a shorter part.`
         : `This file has ${megabytes(row.bytes)}. The limit is 50 MB. ${row.isUnreadable ? 'Use a smaller file.' : 'Edit it and keep a shorter part.'}`);
+    } else if (row.isWithoutFades) {
+      found.push({ field: 'sound', isBlocking: false, text: 'This sound is too long for fades: the new file would be larger than 50 MB. As long as you change nothing, the file is sent as it is, without fades.' });
     } else if (row.isUnreadable) {
       found.push({ field: 'sound', isBlocking: false, text: "This browser can't read the file, so you can't hear or edit it here. You can still add it: MedicBot checks whether it is a sound." });
     }

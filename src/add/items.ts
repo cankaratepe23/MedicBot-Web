@@ -1,4 +1,4 @@
-import { changesNothing, type Edit } from './edit';
+import { changesNothing, isSame, startingEdit, type Edit } from './edit';
 import { maxUploadBytes, type Checked } from './names';
 import { loadSound } from './sounds';
 import { renderWav, wavSize } from './wav';
@@ -28,8 +28,15 @@ export interface Item {
   error: string | null;
 }
 
+/**
+ * Nobody changed anything yet, and only the short fades that every sound starts with would make the file too large: a new
+ * file is not compressed. Nobody would understand why a small file can't be added, so it goes without the fades.
+ */
+const isTooLargeToFade = ({ edit, info, file }: Item) =>
+  edit !== null && info !== null && isSame(edit, startingEdit(info)) && wavSize(info.length, info.channels) > maxUploadBytes && file.size <= maxUploadBytes;
+
 /** The file goes to the server as it is when the editor didn't change anything. */
-const isUnchanged = ({ edit, info }: Item) => !edit || !info || changesNothing(edit, info);
+const isUnchanged = (item: Item) => !item.edit || !item.info || changesNothing(item.edit, item.info) || isTooLargeToFade(item);
 
 export function toChecked(item: Item): Checked {
   const { id, name, aliases, info, edit, file, reading } = item;
@@ -37,6 +44,7 @@ export function toChecked(item: Item): Checked {
   return {
     id, name, aliases, isEdited,
     onlyFades: isEdited && changesNothing({ ...edit!, fadeIn: 0, fadeOut: 0 }, info!) && file.size <= maxUploadBytes,
+    isWithoutFades: isTooLargeToFade(item),
     isUnreadable: reading === 'unreadable',
     seconds: info && (isEdited ? (edit!.end - edit!.start) / info.rate : info.seconds),
     bytes: isEdited ? wavSize(edit!.end - edit!.start, info!.channels) : file.size,

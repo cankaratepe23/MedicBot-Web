@@ -26,7 +26,6 @@
 .add__note { display: grid; justify-items: start; gap: 8px; padding: 16px; border-radius: var(--radius); background: var(--panel); overflow-wrap: anywhere; }
 .add__note p, .add__note ul { max-width: 46em; }
 .add__note ul { margin: 0; padding-left: 20px; }
-.add__removed { display: flex; flex-wrap: wrap; align-items: center; color: var(--muted); }
 
 .add__common { max-width: 560px; }
 
@@ -61,6 +60,8 @@
   background: var(--panel);
 }
 .add__bar .button--main { min-width: 160px; }
+.add__removed { display: flex; align-items: center; min-width: 0; margin-right: auto; }
+.add__removed span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .add__bar span { font-size: .9rem; }
 .add__bar progress { flex: 1; min-width: 120px; height: 8px; accent-color: var(--text); }
 :root:has(.add__bar) { --bottom-bar: 66px; scroll-padding-bottom: 80px; }
@@ -79,6 +80,8 @@
 }
 
 @media (max-width: 480px) {
+  /* Here, "Put it back" has its own line. */
+  :root:has(.add__removed) { --bottom-bar: 118px; scroll-padding-bottom: 130px; }
   .add__head { gap: 2px; }
   .add__head h1 { font-size: 1.15rem; }
   .add__head .button { padding-inline: 12px; }

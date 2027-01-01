@@ -25,8 +25,10 @@
 .wave__cursor { width: 1px; margin: 0; opacity: .8; }
 .wave__cursor::before { content: ''; position: absolute; top: 12px; left: -5px; border: 5.5px solid transparent; border-top: 9px solid var(--text); border-bottom: 0; }
 
-.handle { position: absolute; top: 22px; left: 0; touch-action: none; outline: none; }
+.handle { position: absolute; top: 22px; left: 0; outline: none; }
 .handle--cut { bottom: 0; }
+/* In the waveform itself, a finger that goes up or down scrolls the page. Here below, it always has the grip. */
+.handle--cut::after { content: ''; position: absolute; inset: auto 0 0; height: 44px; touch-action: none; }
 .handle--fade { height: 44px; }
 .handle__line { position: absolute; top: 0; bottom: 42px; width: 2px; margin-left: -1px; background: var(--coin); }
 .handle__link { position: absolute; bottom: 41px; height: 2px; background: var(--coin); }
@@ -72,7 +74,7 @@
 .number .input { width: 5em; text-align: right; font-variant-numeric: tabular-nums; }
 .number span { width: 1.6em; color: var(--muted); }
 .editor__loud { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-.editor__loud p { color: var(--danger); font-size: .9rem; }
+.editor__loud p { font-size: .9rem; }
 .editor__loud .button { white-space: normal; text-align: start; }
 
 /* The thumb is large enough for a finger, and the track shows how far it is. */
@@ -94,4 +96,10 @@
   .editor__cuts { display: grid; gap: 4px; }
   .cut { display: grid; grid-template-columns: 4.6em 42px 1fr 42px; }
   .wave { height: clamp(210px, 36vh, 320px); }
+}
+
+/* A phone held sideways: the waveform, its grips and the overview fit on the screen only without the bar over them. */
+@media (max-height: 480px) {
+  .add:has(.editor) .add__bar { position: static; }
+  :root:has(.add__bar):has(.editor) { --bottom-bar: 0px; scroll-padding-bottom: 0; }
 }

@@ -113,9 +113,32 @@ export function loudest(channels: Peaks[], edit: Edit): number {
   for (const channel of channels) {
     const { min, max } = measure(channel, fadeInEnd, fadeOutStart);
     peak = Math.max(peak, max, -min);
-    for (let i = edit.start; i < fadeInEnd; i++) peak = Math.max(peak, Math.abs(channel.samples[i]) * fadeAt(edit, i));
-    for (let i = fadeOutStart; i < edit.end; i++) peak = Math.max(peak, Math.abs(channel.samples[i]) * fadeAt(edit, i));
+    peak = loudestInFade(channel, edit, edit.start, fadeInEnd, peak);
+    peak = loudestInFade(channel, edit, fadeOutStart, edit.end, peak);
   }
+  return peak;
+}
+
+/**
+ * The highest value in a part where the fade only rises or only falls, or `peak` when that is higher. A fade can be
+ * minutes long and this runs for every movement of a drag, so parts that can't be louder than `peak` are skipped.
+ */
+function loudestInFade(channel: Peaks, edit: Edit, from: number, to: number, peak: number): number {
+  if (from >= to) return peak;
+  const { min, max } = measure(channel, from, to);
+  const first = fadeAt(edit, from);
+  const last = fadeAt(edit, to - 1);
+  if (Math.max(max, -min) * Math.max(first, last) <= peak) return peak;
+  if (to - from <= smallestBlock) {
+    for (let i = from; i < to; i++) peak = Math.max(peak, Math.abs(channel.samples[i]) * fadeAt(edit, i));
+    return peak;
+  }
+  // Where the blocks of the levels begin, `measure` is fast.
+  const middle = Math.round((from + to) / 2 / smallestBlock) * smallestBlock;
+  const halves = [[from, middle], [middle, to]];
+  // The louder half first, because then more of the other one can be skipped.
+  if (last > first) halves.reverse();
+  for (const [a, b] of halves) peak = loudestInFade(channel, edit, a, b, peak);
   return peak;
 }
 

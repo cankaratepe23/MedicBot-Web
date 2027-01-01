@@ -3,11 +3,11 @@ import { gesture, isOurs, noGesture, type GestureAction, type PointerInput } fro
 import type { Target } from './view';
 
 /** Plays a list of events and returns what happened. */
-function run(events: [PointerInput['kind'], number, number, number?, Target?][], isMouse = false) {
+function run(events: [PointerInput['kind'], number, number, number?, Target?][], isMouse = false, isGrip = true) {
   let state = noGesture;
   const actions: GestureAction[] = [];
   for (const [kind, id, x, y = 100, target = null] of events) {
-    const [next, action] = gesture(state, { kind, id, x, y, isMouse, target });
+    const [next, action] = gesture(state, { kind, id, x, y, isMouse, target, isGrip });
     state = next;
     if (action) actions.push(action);
   }
@@ -61,13 +61,22 @@ test('after a pinch, the finger that stays does nothing', () => {
   expect(state).toEqual(noGesture);
 });
 
-test('scrolling never turns into a pinch', () => {
-  const { names } = run([['down', 1, 200], ['move', 1, 180], ['down', 2, 300], ['move', 2, 350], ['move', 1, 170]]);
-  expect(names).toEqual(['pan']);
+test('a second finger that comes late still zooms, as long as no cut was moved', () => {
+  const late = run([['down', 1, 200], ['move', 1, 180], ['move', 1, 170], ['down', 2, 270], ['move', 2, 370], ['up', 2, 370], ['move', 1, 20]]);
+  expect(late.actions).toEqual([{ do: 'pan', by: -10 }, { do: 'zoom', factor: 2, x: 270, by: 50 }]);
+  // The handle that was touched first is let go.
+  expect(run([['down', 1, 100, 100, 'start'], ['down', 2, 200, 100, 'end'], ['move', 2, 260]]).names).toEqual(['grab', 'drop', 'zoom']);
 });
 
-test('fingers that touch handles can not pinch', () => {
-  expect(run([['down', 1, 100, 100, 'start'], ['down', 2, 200, 100, 'end'], ['move', 2, 260]]).names).toEqual(['grab']);
+test('on the line of a cut, a finger sideways moves it, and up or down belongs to the page', () => {
+  const onLine = (...events: Parameters<typeof run>[0]) => run(events, false, false);
+  const { actions } = onLine(['down', 1, 100, 100, 'end'], ['move', 1, 95, 103], ['move', 1, 88, 106], ['move', 1, 70, 200], ['up', 1, 70]);
+  expect(actions).toEqual([{ do: 'grab', target: 'end' }, { do: 'drag', target: 'end', by: -22, x: 70 }, { do: 'drop', target: 'end' }]);
+  const swipe = onLine(['down', 1, 100, 100, 'end'], ['move', 1, 97, 80], ['move', 1, 40, 60]);
+  expect(swipe.actions).toEqual([]);
+  expect(isOurs(swipe.state)).toBe(false);
+  expect(onLine(['down', 1, 100, 100, 'end'], ['up', 1, 100]).names).toEqual(['tap']);
+  expect(onLine(['down', 1, 100, 100, 'end'], ['down', 2, 200], ['move', 2, 260]).names).toEqual(['zoom']);
 });
 
 test('the mouse selects, and a click sets the place to play from', () => {
