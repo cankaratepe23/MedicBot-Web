@@ -1,0 +1,119 @@
+:root {
+  color-scheme: dark;
+
+  --night: #1a1226;
+  --panel: #251a36;
+  --raised: #34264a;
+  --raised-hover: #433260;
+  --line: #46355f;
+  --text: #f6f0fc;
+  --muted: #b9a9cf;
+  --coin: #ffc533;
+  --coin-hover: #ffd667;
+  --on-coin: #2a1c00;
+  --danger: #ff8f8f;
+  --on-danger: #3b0a0a;
+
+  --radius: 8px;
+  --gap: 8px;
+  font-family: 'Archivo Variable', system-ui, sans-serif;
+  font-size: 100%;
+  line-height: 1.4;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { scrollbar-color: var(--line) var(--night); }
+
+body {
+  margin: 0;
+  background: var(--night);
+  color: var(--text);
+  -webkit-text-size-adjust: 100%;
+}
+
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { font-stretch: 118%; font-weight: 750; line-height: 1.15; text-wrap: balance; }
+h1 { font-size: 1.75rem; }
+h2 { font-size: 1.25rem; }
+h3 { font-size: 1rem; }
+a { color: var(--coin); }
+
+button, input, select, textarea { font: inherit; color: inherit; }
+
+:focus-visible { outline: 2px solid var(--coin); outline-offset: 2px; }
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--raised);
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
+  white-space: nowrap;
+}
+.button:hover { background: var(--raised-hover); }
+.button:disabled { opacity: .5; cursor: default; }
+.button--main { background: var(--coin); color: var(--on-coin); }
+.button--main:hover { background: var(--coin-hover); }
+.button--danger { background: var(--danger); color: var(--on-danger); }
+.button--danger:hover { background: #ffabab; }
+.button--quiet { background: transparent; }
+.button--quiet:hover { background: var(--raised); }
+.button--icon { padding: 0; width: 42px; flex: none; }
+
+.field { display: grid; gap: 4px; }
+.field > label, .field > .label { font-weight: 600; font-size: .9rem; }
+.hint { color: var(--muted); font-size: .875rem; }
+.problem { color: var(--danger); font-size: .875rem; }
+.problem:empty { display: none; }
+
+.check { display: flex; gap: 10px; font-weight: 600; font-size: .9rem; cursor: pointer; }
+.check input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--coin); }
+.check .hint { display: block; font-weight: 400; }
+
+.input {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--night);
+}
+.input::placeholder { color: var(--muted); opacity: 1; }
+.input[aria-invalid='true'] { border-color: var(--danger); }
+
+.dialog {
+  width: min(460px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 20px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 24px 80px rgb(0 0 0 / .55);
+}
+.dialog::backdrop { background: rgb(12 6 20 / .7); }
+.dialog > form, .dialog > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; overflow-wrap: anywhere; }
+.dialog__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--gap); }
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *:not(.keeps-moving), *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}

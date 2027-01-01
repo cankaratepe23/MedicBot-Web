@@ -1,0 +1,105 @@
+.editor {
+  --wave-kept: #2b1f40;
+  --wave-away: #160f20;
+  --wave: #9a7cc7;
+  --wave-rms: #e0d1f6;
+  --wave-cut: #4b3b64;
+  --wave-cut-rms: #66547f;
+  display: grid;
+  gap: 12px;
+}
+
+.editor__tools, .editor__play, .editor__cuts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
+.editor__tools { justify-content: space-between; gap: 0; margin-inline: -10px; }
+.editor__tools > div { display: flex; gap: 2px; }
+.editor__tools .button { padding-inline: 10px; }
+.editor__tools .button--icon { padding: 0; }
+
+/* Everything in here is for the fingers of the waveform: no selecting of text, no menu after a long press. */
+.wave, .overview { position: relative; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+/* Up and down scrolls the page. Everything else is decided in gesture.ts. The magnified view may stand out at the top. */
+.wave { height: clamp(226px, 38vh, 400px); touch-action: pan-y; overflow-x: clip; }
+.wave__canvas { position: absolute; inset: 0 0 auto; width: 100%; height: calc(100% - 44px); pointer-events: none; }
+.wave__line, .wave__cursor { position: absolute; top: 0; bottom: 44px; left: 0; width: 2px; margin-left: -1px; background: var(--text); pointer-events: none; }
+.wave__line[hidden] { display: none; }
+.wave__cursor { width: 1px; margin: 0; opacity: .8; }
+.wave__cursor::before { content: ''; position: absolute; top: 12px; left: -5px; border: 5.5px solid transparent; border-top: 9px solid var(--text); border-bottom: 0; }
+
+.handle { position: absolute; top: 22px; left: 0; outline: none; }
+.handle--cut { bottom: 0; }
+/* In the waveform itself, a finger that goes up or down scrolls the page. Here below, it always has the grip. */
+.handle--cut::after { content: ''; position: absolute; inset: auto 0 0; height: 44px; touch-action: none; }
+.handle--fade { height: 44px; }
+.handle__line { position: absolute; top: 0; bottom: 42px; width: 2px; margin-left: -1px; background: var(--coin); }
+.handle__link { position: absolute; bottom: 41px; height: 2px; background: var(--coin); }
+.handle__grip {
+  position: absolute; inset: auto 5px 2px; height: 40px; border-radius: 4px 4px 10px 10px;
+  background: linear-gradient(90deg, transparent 12px, var(--on-coin) 12px 14px, transparent 14px 20px, var(--on-coin) 20px 22px, transparent 22px) center / 100% 14px no-repeat, var(--coin);
+}
+.handle__knob {
+  position: absolute; top: 14px; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%;
+  border: 3px solid var(--coin); background: var(--on-coin);
+}
+.handle.is-held .handle__grip, .handle.is-held .handle__knob { background-color: var(--coin-hover); }
+.handle:focus-visible .handle__grip, .handle:focus-visible .handle__knob { outline: 3px solid var(--text); outline-offset: 1px; }
+
+.loupe {
+  position: absolute; z-index: 2; bottom: 100%; margin-bottom: 4px; display: grid; justify-items: center; overflow: hidden;
+  border-radius: var(--radius); background: var(--text); color: var(--night); pointer-events: none;
+}
+.loupe--inside { bottom: auto; top: 26px; margin: 0; }
+.loupe canvas { display: block; }
+.loupe span { padding: 3px 8px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.overview { height: 44px; border-radius: 6px; overflow: hidden; touch-action: pan-y; cursor: pointer; }
+.overview:focus-visible { overflow: visible; }
+.overview canvas { display: block; width: 100%; height: 44px; }
+.overview__frame { position: absolute; inset-block: 0; border: 2px solid var(--text); border-radius: 6px; background: rgb(246 240 252 / .12); cursor: grab; }
+
+.editor__main { min-height: 52px; min-width: 116px; font-size: 1.1rem; }
+.editor .button[aria-pressed='true'] { background: var(--text); color: var(--night); }
+.editor__time { min-width: 5em; margin-left: 8px; font-variant-numeric: tabular-nums; }
+.editor__cuts { gap: 8px 24px; }
+.editor__kept { color: var(--muted); font-variant-numeric: tabular-nums; }
+.editor__kept strong { color: var(--text); }
+.cut { display: flex; align-items: center; gap: 6px; }
+.cut__name { font-weight: 600; margin-right: 4px; }
+.cut__value { min-width: 5.2em; text-align: center; font-variant-numeric: tabular-nums; }
+.cut .button { font-size: 1.25rem; }
+
+.editor__sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 8px 32px; align-items: start; }
+.knob { display: grid; grid-template-columns: 4.6em 1fr auto; align-items: center; gap: 12px; }
+.knob__label { font-weight: 600; }
+.number { display: flex; align-items: center; gap: 6px; }
+.number .input { width: 5em; text-align: right; font-variant-numeric: tabular-nums; }
+.number span { width: 1.6em; color: var(--muted); }
+.editor__loud { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.editor__loud p { font-size: .9rem; }
+.editor__loud .button { white-space: normal; text-align: start; }
+
+/* The thumb is large enough for a finger, and the track shows how far it is. */
+.knob input[type='range'] { appearance: none; width: 100%; min-width: 0; height: 42px; margin: 0; background: none; cursor: pointer; touch-action: pan-y; }
+.knob input[type='range']::-webkit-slider-runnable-track {
+  height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--wave) var(--fill), var(--raised) var(--fill));
+}
+.knob input[type='range']::-webkit-slider-thumb { appearance: none; width: 24px; height: 24px; margin-top: -9px; border-radius: 50%; background: var(--text); }
+.knob input[type='range']::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--wave) var(--fill), var(--raised) var(--fill)); }
+.knob input[type='range']::-moz-range-thumb { width: 24px; height: 24px; border: 0; border-radius: 50%; background: var(--text); }
+
+@media (max-width: 600px) {
+  .editor__play { display: grid; grid-template-columns: repeat(6, 1fr); }
+  .editor__play > * { grid-column: span 3; }
+  .editor__play > .editor__main, .editor__play > .editor__main + .button, .editor__time { grid-column: span 2; }
+  .editor__main + .button { min-height: 52px; }
+  .editor__time { grid-row: 1; grid-column: 5 / -1; margin: 0; text-align: center; }
+  .editor__play > .button--quiet { grid-column: 1 / -1; }
+  .editor__cuts { display: grid; gap: 4px; }
+  .cut { display: grid; grid-template-columns: 4.6em 42px 1fr 42px; }
+  .wave { height: clamp(210px, 36vh, 320px); }
+}
+
+/* A phone held sideways: the waveform, its grips and the overview fit on the screen only without the bar over them. */
+@media (max-height: 480px) {
+  .add:has(.editor) .add__bar { position: static; }
+  :root:has(.add__bar):has(.editor) { --bottom-bar: 0px; scroll-padding-bottom: 0; }
+}
