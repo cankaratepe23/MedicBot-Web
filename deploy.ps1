@@ -10,7 +10,8 @@ function Invoke-Step([scriptblock]$step) {
 }
 
 Set-Location $PSScriptRoot
-Invoke-Step { npm ci --no-audit --no-fund }
+# Not "npm ci": that deletes the packages first, and fails while a dev page is open.
+Invoke-Step { npm install --no-audit --no-fund }
 Invoke-Step { npm test }
 Invoke-Step { npm run build }
 $first = Get-ChildItem dist | Where-Object Name -ne 'index.html' | ForEach-Object { "dist/$($_.Name)" }
