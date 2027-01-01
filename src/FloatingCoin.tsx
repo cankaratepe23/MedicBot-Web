@@ -111,7 +111,7 @@ const FloatingCoin: React.FC<FloatingCoinProps> = ({
       rotationEnd={rotationEnd.current}
     >
       <Stack direction="row" spacing={1} alignItems='center'>
-        {price === -1 ? <></> : <Typography textAlign="center">{price}</Typography>}
+        <Typography textAlign="center">{price}</Typography>
         <OuterCoin>
           <InnerCoin>$</InnerCoin>
         </OuterCoin>

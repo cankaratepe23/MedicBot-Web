@@ -1,4 +1,4 @@
-import { Box, createTheme, CssBaseline, Stack, TextField, ThemeProvider, ToggleButton, Typography, debounce, Select, MenuItem, Menu, SelectChangeEvent, IconButton, Icon } from '@mui/material';
+import { Box, createTheme, CssBaseline, Stack, TextField, ThemeProvider, ToggleButton, Typography, debounce, Select, MenuItem, Menu, SelectChangeEvent, IconButton, Snackbar, Alert } from '@mui/material';
 import { grey } from '@mui/material/colors';
 import ClearIcon from '@mui/icons-material/Clear';
 import { Paid } from '@mui/icons-material';
@@ -77,6 +77,8 @@ function App() {
 
   const [userBalance, setUserBalance] = useState(0);
 
+  const [notice, setNotice] = useState<{ text: string; severity: 'success' | 'error' } | null>(null);
+
   useEffect(() => {
     fetch(apiUrl + 'User/@me/Balance', { credentials: 'include' }).then(async response => {
       if (response.ok) {
@@ -88,62 +90,62 @@ function App() {
   });
   }, []);
 
-  const handleClick = useCallback(async (trackId: string, isRightClick: boolean) => {
-    if (isRightClick) {
-      // Handle right click case
-      const url = apiUrl + 'Auth/TemporaryToken';
-      return fetch(url, { credentials: 'include' }).then(async response => {
-        if (response.status == 401) {
-          window.location.href = (apiUrl + loginPath);
-          return -1;
-        } else {
-          const tempToken = await response.text();
-          navigator.clipboard.writeText(window.location.href + 'Audio/' + trackId + '?token=' + tempToken);
-          return -1;
+  // Returns the price of a sound that was played in Discord, and null if nothing was charged.
+  const handleClick = useCallback(async (trackId: string, isRightClick: boolean): Promise<number | null> => {
+    const request = async (path: string) => {
+      const response = await fetch(apiUrl + path, { credentials: 'include' });
+      if (response.status === 401) {
+        window.location.href = (apiUrl + loginPath);
+        return null;
+      }
+      if (!response.ok) {
+        throw new Error(await response.text() || `MedicBot answered with an error (${response.status}).`);
+      }
+      return response;
+    };
+
+    try {
+      if (isRightClick) {
+        const response = await request(`Audio/${trackId}/ShareToken`);
+        if (response) {
+          const shareUrl = `${window.location.origin}/Audio/${trackId}?token=${await response.text()}`;
+          await navigator.clipboard.writeText(shareUrl);
+          setNotice({ text: 'Link copied. Anyone can open it for 7 days.', severity: 'success' });
         }
-      });
-    }
-    else if (soundboardMode.current) {
-      const url = apiUrl + 'Audio/' + trackId;
-      return fetch(url, { credentials: 'include' }).then(response => {
-        if (response.status == 401) {
-          window.location.href = (apiUrl + loginPath);
-          return -1;
-        } else {
-          return response.blob().then(blob => {
-            const blobUrl = window.URL.createObjectURL(blob);
-            const audio = new Audio(blobUrl);
-            audio.play();
-            return -1;
-          });
+        return null;
+      }
+
+      if (soundboardMode.current) {
+        const response = await request(`Audio/${trackId}`);
+        if (response) {
+          const blobUrl = window.URL.createObjectURL(await response.blob());
+          const audio = new Audio(blobUrl);
+          audio.onended = () => window.URL.revokeObjectURL(blobUrl);
+          await audio.play();
         }
-      });
-    }
-    else {
-      const url = apiUrl + 'Audio/Play/' + guildId.current + '?' + new URLSearchParams({
+        return null;
+      }
+
+      const response = await request(`Audio/Play/${guildId.current}?` + new URLSearchParams({
         audioNameOrId: trackId,
         searchById: "true"
-      });
-  
-      const audioPrice = fetch(url, { credentials: 'include' }).then(async response => {
-        if (response.status == 401) {
-          window.location.href = (apiUrl + loginPath);
-          return -1;
-        }
-        else if (response.ok) {
-          const responseText = await response.text();
-          // If responseText is supposed to be a price, parse it as a number
-          return !isNaN(Number(responseText)) ? Number(responseText) : -1;
-        }
-        return -1;
-      });
-      const audioPriceValue = await audioPrice;
-      if (audioPriceValue !== -1) {
-        setUserBalance(previous => previous - audioPriceValue);
+      }));
+      if (!response) {
+        return null;
       }
-      return audioPrice;
+      const price = Number(await response.text());
+      if (isNaN(price)) {
+        return null;
+      }
+      setUserBalance(previous => previous - price);
+      return price;
+    } catch (error) {
+      // fetch() throws a TypeError when there is no answer at all.
+      const text = error instanceof TypeError ? "Can't reach MedicBot. Try again in a moment." : (error as Error).message;
+      setNotice({ text, severity: 'error' });
+      return null;
     }
-  }, [setUserBalance]);  
+  }, []);
 
   const handleSearchInputChaned = useMemo(
     () =>
@@ -209,6 +211,14 @@ function App() {
           </Stack>
           <AudioTable clickCallback={handleClick} query={searchQuery} />
         </Stack>
+        <Snackbar
+          key={notice?.text}
+          open={notice !== null}
+          autoHideDuration={5000}
+          onClose={(_, reason) => { if (reason !== 'clickaway') setNotice(null); }}
+          anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
+          {notice ? <Alert variant='filled' severity={notice.severity} onClose={() => setNotice(null)}>{notice.text}</Alert> : undefined}
+        </Snackbar>
       </Box>
     </ThemeProvider>
   );

@@ -10,7 +10,7 @@ const AudioButton = memo(function AudioButton({
   favoriteCallback,
 }: {
   track: IAudioTrack;
-  clickCallback: (trackId: string, isRightClick: boolean) => Promise<number>;
+  clickCallback: (trackId: string, isRightClick: boolean) => Promise<number | null>;
   favoriteCallback: (track: IAudioTrack) => Promise<void>;
 }) {
   const [favoriteButtonHover, setFavoriteButtonHover] = useState(false);
@@ -35,19 +35,14 @@ const AudioButton = memo(function AudioButton({
           key={track.id}
           onClick={(e) => {
             clickCallback(track.id, false).then((res) => {
-              console.log("clickCallback " + res);
-              addCoin(e, res);
+              if (res !== null) {
+                addCoin(e, res);
+              }
             });
           }}
           onContextMenu={(e) => {
             e.preventDefault();
-            const targetButton = e.currentTarget;
             clickCallback(track.id, true);
-            const prevName = e.currentTarget.innerHTML;
-            targetButton.innerHTML = "Copied URL!";
-            const timer = setTimeout(() => {
-              targetButton.innerHTML = prevName;
-            }, 1000);
           }}
         >
           {track.name}
