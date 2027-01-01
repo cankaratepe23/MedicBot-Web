@@ -17,7 +17,7 @@
   --radius: 8px;
   --gap: 8px;
   font-family: 'Archivo Variable', system-ui, sans-serif;
-  font-size: 16px;
+  font-size: 100%;
   line-height: 1.4;
 }
 
@@ -72,8 +72,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 .field { display: grid; gap: 4px; }
 .field > label, .field > .label { font-weight: 600; font-size: .9rem; }
-.field .hint { color: var(--muted); font-size: .875rem; }
-.field .problem { color: var(--danger); font-size: .875rem; }
+.hint { color: var(--muted); font-size: .875rem; }
+.problem { color: var(--danger); font-size: .875rem; }
+.problem:empty { display: none; }
+
+.check { display: flex; gap: 10px; font-weight: 600; font-size: .9rem; cursor: pointer; }
+.check input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--coin); }
+.check .hint { display: block; font-weight: 400; }
 
 .input {
   width: 100%;
@@ -97,7 +102,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   box-shadow: 0 24px 80px rgb(0 0 0 / .55);
 }
 .dialog::backdrop { background: rgb(12 6 20 / .7); }
-.dialog > form, .dialog > div { display: grid; gap: 16px; }
+.dialog > form, .dialog > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; overflow-wrap: anywhere; }
 .dialog__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--gap); }
 
 .hidden {
@@ -110,5 +115,5 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  *:not(.keeps-moving), *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }

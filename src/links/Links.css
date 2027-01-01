@@ -6,3 +6,4 @@
 .links li > div { flex: 1 1 220px; min-width: 0; }
 .links li a { display: block; font-weight: 600; overflow-wrap: anywhere; }
 .links__date { color: var(--muted); font-size: .875rem; }
+.links__failed { display: grid; justify-items: start; gap: 12px; }

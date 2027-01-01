@@ -9,6 +9,9 @@ test('fold removes capitals, Turkish letters and punctuation', () => {
   expect(fold('IŞIK İzmir')).toBe('isik izmir');
   expect(fold("Çay var mı? (2)")).toBe('cay var mi 2');
   expect(fold('kâğıt')).toBe('kagit');
+  expect(fold("don't ankara’nın")).toBe('dont ankaranin');
+  expect(fold('f.b.i. open up... yok')).toBe('fbi open up yok');
+  expect(fold('dur.git')).toBe('dur git');
 });
 
 test('names are stored in lower case by Turkish rules', () => {
@@ -21,6 +24,12 @@ test('search finds words in any order, and in aliases and tags', () => {
   expect(find('furious', ...all)).toEqual(['hızlı ve öfkeli']);
   expect(find('RADYO', ...all)).toEqual(['ne']);
   expect(find('nothing', ...all)).toEqual([]);
+});
+
+test('names of only signs can be found', () => {
+  const all = [track('???'), track('🤣🤣'), track('ne dedin?')];
+  expect(find('🤣', ...all)).toEqual(['🤣🤣']);
+  expect(find('??', ...all)).toEqual(['???']);
 });
 
 test('search puts the closest name first', () => {

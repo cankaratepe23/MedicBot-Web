@@ -8,7 +8,7 @@ export function LoggedOut() {
   if (!isLoggedOut) return null;
 
   return (
-    <Dialog label='Log in' onClose={() => undefined}>
+    <Dialog label='Log in'>
       <div>
         <h2>Log in to use the soundboard</h2>
         <p>MedicBot uses your Discord account to see which servers you share with it.</p>

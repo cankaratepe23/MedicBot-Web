@@ -1,6 +1,7 @@
 // A stand-in for the MedicBot API, to work on the page without the bot: `npm run mock`, and `npm run dev:mock` next to it.
 // Everything is made up and forgotten when it stops. Options: --busy (others play sounds all the time), --guest (may not add
-// sounds), --slow (every answer takes a second), --logged-out.
+// sounds), --slow (every answer takes a second), --logged-out,
+// --alone (no common server).
 import { createServer } from 'node:http';
 
 const port = Number(process.env.MOCK_PORT ?? 4010);
@@ -20,7 +21,7 @@ for (let i = 0; tracks.size < 1500; i++) {
   const id = (0x65000000 + i).toString(16) + '0000000000000000';
   tracks.set(id, {
     id, name: taken ? `${name} ${i}` : name, aliases: i % 90 ? [] : ['another name'], tags: next(2) ? [] : [tags[Math.min(next(10), next(10))]],
-    isFavorite: next(14) === 0, canEdit: next(4) === 0, canDelete: next(4) === 0, seconds: 0.4 + next(40) / 10,
+    isFavorite: next(14) === 0, canEdit: next(4) === 0, canDelete: next(4) === 0, isGlobal: next(2) === 0, seconds: 0.4 + next(40) / 10,
   });
 }
 const shares = new Map();
@@ -54,8 +55,8 @@ const broadcast = (target, ...args) => {
 if (has('busy')) setInterval(() => broadcast('ReceiveRecentPlay', [...tracks.keys()][next(1500)]), 3000);
 
 const person = {
-  id: '1', name: 'Test Person', avatarUrl: null, canAdd: !has('guest'),
-  guilds: [{ id: '100', name: 'Mahalle', iconUrl: null, isInVoice: true }, { id: '200', name: 'Oyun gecesi', iconUrl: null, isInVoice: false }],
+  id: '1', name: 'Test Person', avatarUrl: null, canAdd: !has('guest'), isOwner: !has('guest'),
+  guilds: has('alone') ? [] : [{ id: '100', name: 'Mahalle', iconUrl: null, isInVoice: true }, { id: '200', name: 'Oyun gecesi', iconUrl: null, isInVoice: false }],
 };
 const dto = ({ seconds, ...track }) => track;
 const stored = text => text.toLocaleLowerCase('tr').trim();
@@ -131,7 +132,7 @@ async function answer(request, url, body) {
     const data = await form();
     const name = stored(data.get('name'));
     if (nameTaken(name, id)) return [409, `A sound with the name "${name}" already exists.`];
-    Object.assign(track, { name, aliases: data.getAll('aliases').map(stored), tags: data.getAll('tags').map(stored) });
+    Object.assign(track, { name, aliases: data.getAll('aliases').map(stored), tags: data.getAll('tags').map(stored), ...(data.has('isGlobal') && { isGlobal: data.get('isGlobal') === 'true' }) });
     broadcast('ReceiveTracksChanged');
     return [200, dto(track)];
   }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { downloadUrl, getSound, share, suggestedFileName } from '../api';
+import { getSoundFile, share } from '../api';
 import { useSession } from '../session';
 import { Dialog, type Point } from '../ui/Dialog';
 import { Icon, type IconName } from '../ui/Icon';
@@ -46,10 +46,7 @@ export function TrackMenu({ track, at, onClose, onPlay, onToggleFavorite, onEdit
   useEffect(() => {
     if (!canSend) return;
     let isOver = false;
-    getSound(track.id).then(async response => {
-      const blob = await response.blob();
-      if (!isOver) setFile(new File([blob], suggestedFileName(response, track.name), { type: blob.type }));
-    }).catch(() => undefined);
+    getSoundFile(track).then(loaded => { if (!isOver) setFile(loaded); }).catch(() => undefined);
     return () => { isOver = true; };
   }, [canSend, track]);
 
@@ -68,6 +65,18 @@ export function TrackMenu({ track, at, onClose, onPlay, onToggleFavorite, onEdit
     }
   };
 
+  // Not a plain link: from another address the browser would open an error as a page, in place of the soundboard.
+  const download = async () => {
+    try {
+      const sound = file ?? await getSoundFile(track);
+      const url = URL.createObjectURL(sound);
+      Object.assign(document.createElement('a'), { href: url, download: sound.name }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (error) {
+      report(error);
+    }
+  };
+
   const send = () => navigator.share({ files: [file!] }).catch((error: DOMException) => {
     if (error.name !== 'AbortError') notify("This device can't send the file. Download it instead.", 'error');
   });
@@ -83,7 +92,7 @@ export function TrackMenu({ track, at, onClose, onPlay, onToggleFavorite, onEdit
             : guildId && item('play', 'Play in Discord', () => onPlay(track, 'discord'))}
           {item('link', 'Copy a share link', copy)}
           {canSend && item('send', file ? 'Send the sound' : 'Send the sound (loading)', send, { disabled: !file })}
-          <a className='menu__item' href={downloadUrl(track.id)} download onClick={onClose}><Icon name='download' />Download</a>
+          {item('download', 'Download', download)}
           {me?.canAdd && <Link className='menu__item' to={`/add?from=${track.id}`}><Icon name='add' />Make a new version</Link>}
           {track.canEdit && item('edit', 'Change name and tags', () => onEdit(track))}
           {track.canDelete && item('remove', 'Delete', () => onDelete(track))}

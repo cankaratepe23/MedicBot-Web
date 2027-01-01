@@ -45,6 +45,7 @@ function detailsForm(details: TrackDetails): FormData {
   form.set('name', details.name);
   details.aliases.forEach(alias => form.append('aliases', alias));
   details.tags.forEach(tag => form.append('tags', tag));
+  if (details.isGlobal !== undefined) form.set('isGlobal', String(details.isGlobal));
   return form;
 }
 
@@ -83,12 +84,20 @@ export const deleteTrack = (trackId: string) => request(`Audio/${trackId}`, { me
 
 /** The sound itself. Browsers send the login cookie along, so this also works in an <audio> element or a link. */
 export const soundUrl = (trackId: string) => `${apiUrl}Audio/${trackId}`;
-export const downloadUrl = (trackId: string) => `${apiUrl}Audio/${trackId}?download=true`;
-export const getSound = async (trackId: string) => (await request(`Audio/${trackId}?download=true`));
+export const getSound = (trackId: string) => request(`Audio/${trackId}?download=true`);
 
-/** The file name that the server suggests for a download. */
-export function suggestedFileName(response: Response, fallback: string): string {
+const extensions: Record<string, string> = {
+  'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/mpeg': 'mp3', 'audio/ogg': 'ogg', 'audio/opus': 'opus',
+  'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/webm': 'webm', 'audio/flac': 'flac', 'video/mp4': 'mp4', 'video/webm': 'webm',
+};
+
+/** A sound as a file to save or send, with the name that the server suggests. */
+export async function getSoundFile({ id, name }: { id: string; name: string }): Promise<File> {
+  const response = await getSound(id);
+  const blob = await response.blob();
+  const type = blob.type.split(';')[0].trim();
   const header = response.headers.get('content-disposition') ?? '';
   const encoded = /filename\*=UTF-8''([^;]+)/i.exec(header)?.[1];
-  return encoded ? decodeURIComponent(encoded) : /filename="?([^";]+)"?/i.exec(header)?.[1] ?? fallback;
+  const fallback = name + (extensions[type] ? `.${extensions[type]}` : '');
+  return new File([blob], encoded ? decodeURIComponent(encoded) : /filename="?([^";]+)"?/i.exec(header)?.[1] ?? fallback, { type });
 }

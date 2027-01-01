@@ -9,7 +9,10 @@ export const toStoredName = (text: string) => text.toLocaleLowerCase('tr').repla
 
 /** Removes what people leave out when they type fast: capitals, Turkish letters, accents and punctuation. */
 export const fold = (text: string) =>
-  text.toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  text.toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/\p{M}/gu, '')
+    // "don't" and "f.b.i." are one word. Other signs stand between words.
+    .replace(/['’‘`´]/g, '').replace(/(?:\p{L}\.){2,}/gu, letters => letters.replaceAll('.', ''))
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 export interface SearchEntry {
   track: Track;
@@ -23,6 +26,11 @@ export const toSearchEntry = (track: Track): SearchEntry =>
 /** Every word must be somewhere in the name, an alias or a tag. The best matches come first. */
 export function search(entries: SearchEntry[], query: string): Track[] {
   const wanted = fold(query);
+  if (!wanted) {
+    // Only signs or emoji.
+    const signs = query.trim();
+    return entries.filter(({ track }) => [track.name, ...track.aliases].some(name => name.includes(signs))).map(({ track }) => track);
+  }
   const words = wanted.split(' ');
   const rank = ({ name, others }: SearchEntry) => {
     if (!words.every(word => name.includes(word) || others.includes(word))) return -1;

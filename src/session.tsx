@@ -11,11 +11,15 @@ interface Notice {
 }
 
 interface Session {
+  /** Null until MedicBot has answered. */
   me: Me | null;
   /** The login is missing or too old. */
   isLoggedOut: boolean;
   balance: number | null;
   refreshBalance: () => void;
+  /** Asks again who you are and where: after MedicBot was away, or when it did not answer the first time. */
+  refreshMe: () => void;
+  /** Without a common server, sounds can only play on this device. */
   place: PlayPlace;
   setPlace: (place: PlayPlace) => void;
   guildId: string | null;
@@ -76,26 +80,29 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     getBalance().then(setBalance).catch(() => undefined);
   }, []);
 
-  useEffect(() => {
+  const refreshMe = useCallback(() => {
     getMe().then(setMe).catch(report);
     refreshBalance();
   }, [report, refreshBalance]);
+
+  useEffect(refreshMe, [refreshMe]);
 
   // The server where you are in voice now wins over the one you used last time.
   const guilds = me?.guilds ?? [];
   const guild = guilds.find(g => g.id === storedGuild && g.isInVoice) ?? guilds.find(g => g.isInVoice)
     ?? guilds.find(g => g.id === storedGuild) ?? guilds[0];
   const [chosenGuild, setChosenGuild] = useState<string | null>(null);
-  const guildId = chosenGuild ?? guild?.id ?? null;
+  const guildId = (guilds.some(g => g.id === chosenGuild) ? chosenGuild : guild?.id) ?? null;
+  const playPlace: PlayPlace = place === 'here' || (me && guilds.length === 0) ? 'here' : 'discord';
   const chooseGuild = useCallback((id: string) => {
     setChosenGuild(id);
     setGuildId(id);
   }, [setGuildId]);
 
   const session = useMemo<Session>(() => ({
-    me, isLoggedOut, balance, refreshBalance, place: place === 'here' ? 'here' : 'discord', setPlace, guildId,
+    me, isLoggedOut, balance, refreshBalance, refreshMe, place: playPlace, setPlace, guildId,
     setGuildId: chooseGuild, notices, notify, dismiss, report,
-  }), [me, isLoggedOut, balance, refreshBalance, place, setPlace, guildId, chooseGuild, notices, notify, dismiss, report]);
+  }), [me, isLoggedOut, balance, refreshBalance, refreshMe, playPlace, setPlace, guildId, chooseGuild, notices, notify, dismiss, report]);
 
   return <SessionContext value={session}>{children}</SessionContext>;
 }

@@ -6,6 +6,8 @@ export interface Track {
   isFavorite: boolean;
   canEdit?: boolean;
   canDelete?: boolean;
+  /** People in every server may use it. Otherwise only members of the home server. */
+  isGlobal?: boolean;
 }
 
 export interface Guild {
@@ -20,6 +22,8 @@ export interface Me {
   name: string;
   avatarUrl: string | null;
   canAdd: boolean;
+  /** Runs the bot, and decides which sounds are for every server. */
+  isOwner?: boolean;
   guilds: Guild[];
 }
 
@@ -35,6 +39,7 @@ export interface TrackDetails {
   name: string;
   aliases: string[];
   tags: string[];
+  isGlobal?: boolean;
 }
 
 export type Effect = 'nightcore' | 'slow' | 'fast' | 'deep' | 'bass' | 'loud';
