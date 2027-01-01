@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useBlocker, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { getSound, suggestedFileName } from '../api';
+import { getSoundFile } from '../api';
 import { useSession } from '../session';
 import { toStoredName } from '../text';
 import { Dialog } from '../ui/Dialog';
@@ -84,10 +84,8 @@ export default function AddPage() {
     loadedFrom.current = from;
     const original = tracks?.find(track => track.id === from);
     setLoadingFrom(true);
-    getSound(from).then(async response => {
-      const name = original?.name ?? nameFromFile(suggestedFileName(response, 'sound'));
-      const blob = await response.blob();
-      append([new File([blob], suggestedFileName(response, name), { type: blob.type })], { name: freeName(name, taken), tags: original?.tags ?? [] });
+    getSoundFile({ id: from, name: original?.name ?? 'sound' }).then(file => {
+      append([file], { name: freeName(original?.name ?? nameFromFile(file.name), taken), tags: original?.tags ?? [] });
     }).catch(report).finally(() => setLoadingFrom(false));
   }, [from, hasTracks, isAllowed, tracks, taken, append, report]);
 

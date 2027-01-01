@@ -91,9 +91,9 @@ function Preview({ info, edit }: Pick<Item, 'info' | 'edit'>) {
 export function Extras({ item, knownTags, onPatch }: Pick<Props, 'item' | 'knownTags' | 'onPatch'>) {
   return (
     <>
-      <TagInput label='Aliases' hint='Other names that also play this sound.' values={item.aliases} forbidden={refused}
+      <TagInput label='Other names' hint='The sound can also be found and played with these.' values={item.aliases} forbidden={refused}
         onChange={aliases => onPatch(item.id, { aliases, error: null })} />
-      <TagInput label='Tags' hint='To find sounds that belong together.' values={item.tags} suggestions={knownTags} forbidden={/:/g}
+      <TagInput label='Tags' hint='The first tag decides the group on the board.' values={item.tags} suggestions={knownTags} forbidden={/:/g}
         onChange={tags => onPatch(item.id, { tags })} />
     </>
   );
