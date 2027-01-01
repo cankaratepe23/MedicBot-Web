@@ -9,6 +9,7 @@ import { SessionProvider } from './session';
 import { LinksPage } from './links/LinksPage';
 import { LoggedOut } from './ui/LoggedOut';
 import { Notices } from './ui/Notices';
+import { PageProblem } from './ui/PageProblem';
 
 // The editor is large, and most visits only play sounds.
 const AddPage = lazy(() => import('./add/AddPage'));
@@ -22,6 +23,7 @@ const router = createBrowserRouter([
         <LoggedOut />
       </SessionProvider>
     ),
+    errorElement: <PageProblem />,
     children: [
       { path: '/', element: <BoardPage /> },
       { path: '/add', element: <AddPage /> },

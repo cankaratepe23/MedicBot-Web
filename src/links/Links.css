@@ -1,0 +1,8 @@
+.links { max-width: 720px; margin: 0 auto; padding: 16px 16px 60px; display: grid; gap: 14px; }
+.links__back { justify-self: start; margin-left: -16px; }
+.links p { max-width: 62ch; color: var(--muted); }
+.links ul { margin: 0; padding: 0; list-style: none; }
+.links li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+.links li > div { flex: 1 1 220px; min-width: 0; }
+.links li a { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.links__date { color: var(--muted); font-size: .875rem; }
