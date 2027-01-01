@@ -90,7 +90,7 @@ export function findProblems(rows: Checked[], taken: ReadonlySet<string>): Map<n
     else if (taken.has(name)) block('name', 'A sound with this name already exists. Choose another name.');
     else if (uses.get(name)! > 1) block('name', 'Another sound in this list has the same name. Change one of them.');
 
-    if (usedAlias) block('aliases', `"${usedAlias}" is already the name of a sound. Remove that alias.`);
+    if (usedAlias) block('aliases', `"${usedAlias}" is already the name of a sound. Remove it from the other names.`);
 
     if (row.seconds !== null && row.seconds > maxEditSeconds) {
       block('sound', 'Longer than 20 minutes. That is too much to edit here, so cut it in another program first.');

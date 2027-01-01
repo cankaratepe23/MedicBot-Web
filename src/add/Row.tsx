@@ -50,7 +50,7 @@ export const Row = memo(function Row({ item, problems = [], isPlaying, isLocked,
       <span className={`row__state row__state--${sending}`}>{state}</span>
       <span className='row__buttons'>
         <button type='button' className='button button--quiet' aria-expanded={isOpen} aria-controls={`${id}-extras`} onClick={() => setOpen(!isOpen)}>
-          {extras > 0 ? `Tags (${extras})` : 'Tags'}<span className='hidden'> and aliases of {label}</span>
+          {extras > 0 ? `Tags (${extras})` : 'Tags'}<span className='hidden'> and other names of {label}</span>
         </button>
         <button type='button' className='button' disabled={!canPlay || isLocked} onClick={() => onEdit(item.id)}>Edit<span className='hidden'> {label}</span></button>
         <button type='button' className='button button--quiet button--icon row__remove' disabled={isLocked} aria-label={`Remove ${label}`} title='Remove' onClick={() => onRemove(item.id)}>
