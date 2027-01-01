@@ -1,0 +1,11 @@
+.notices {
+  position: fixed; z-index: 30; inset: auto 12px calc(12px + env(safe-area-inset-bottom) + var(--bottom-bar, 0px));
+  display: grid; justify-items: center; gap: var(--gap); pointer-events: none;
+}
+.notice {
+  display: flex; align-items: center; gap: 12px; max-width: 560px; padding: 10px 8px 10px 16px;
+  border-radius: var(--radius); background: var(--text); color: var(--night); font-weight: 550;
+  box-shadow: 0 8px 30px rgb(0 0 0 / .45); pointer-events: auto;
+}
+.notice--error { background: var(--danger); color: var(--on-danger); }
+.notice__close { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 6px; background: none; cursor: pointer; }

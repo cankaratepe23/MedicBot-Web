@@ -1,0 +1,40 @@
+export interface Track {
+  id: string;
+  name: string;
+  aliases: string[];
+  tags: string[];
+  isFavorite: boolean;
+  canEdit?: boolean;
+  canDelete?: boolean;
+}
+
+export interface Guild {
+  id: string;
+  name: string;
+  iconUrl: string | null;
+  isInVoice: boolean;
+}
+
+export interface Me {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  canAdd: boolean;
+  guilds: Guild[];
+}
+
+export interface Share {
+  code: string;
+  url: string;
+  trackId: string;
+  trackName: string;
+  createdAt: string;
+}
+
+export interface TrackDetails {
+  name: string;
+  aliases: string[];
+  tags: string[];
+}
+
+export type Effect = 'nightcore' | 'slow' | 'fast' | 'deep' | 'bass' | 'loud';
