@@ -27,6 +27,7 @@ const shares = new Map();
 const recents = [...tracks.keys()].slice(40, 75);
 const files = new Map();
 let balance = 48210;
+let added = 0;
 
 function tone(track) {
   const rate = 22050;
@@ -102,7 +103,7 @@ async function answer(request, url, body) {
     if (nameTaken(name)) return [409, `A sound with the name "${name}" already exists.`];
     if (name.includes('bozuk')) return [415, 'This file is not a sound, or its format is not supported.'];
     const track = {
-      id: Date.now().toString(16).padStart(24, '0'), name, aliases: data.getAll('aliases').map(stored), tags: data.getAll('tags').map(stored),
+      id: (Date.now() * 1000 + added++).toString(16).padStart(24, '0'), name, aliases: data.getAll('aliases').map(stored), tags: data.getAll('tags').map(stored),
       isFavorite: false, canEdit: true, canDelete: true, seconds: 1,
     };
     tracks.set(track.id, track);
