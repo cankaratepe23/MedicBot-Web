@@ -3,6 +3,7 @@
 // sounds), --slow (every answer takes a second), --logged-out.
 import { createServer } from 'node:http';
 
+const port = Number(process.env.MOCK_PORT ?? 4010);
 const has = option => process.argv.includes(`--${option}`);
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -180,4 +181,4 @@ createServer(async (request, response) => {
   }
   response.writeHead(status, { 'accept-ranges': 'bytes', ...headers });
   response.end(status === 204 ? undefined : content);
-}).listen(4010, '127.0.0.1', () => console.log('Mock API on http://127.0.0.1:4010'));
+}).listen(port, '127.0.0.1', () => console.log(`Mock API on http://127.0.0.1:${port}`));

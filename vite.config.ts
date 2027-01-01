@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
+const mockApi = `http://127.0.0.1:${process.env.MOCK_PORT ?? 4010}`;
+
 export default defineConfig(({ mode }) => ({
   plugins: [react()],
   server: {
@@ -12,7 +14,7 @@ export default defineConfig(({ mode }) => ({
       ? { key: readFileSync('certs/localcert.key'), cert: readFileSync('certs/localcert.pem') }
       : undefined,
     proxy: mode === 'mock'
-      ? { '/api': { target: 'http://127.0.0.1:4010', rewrite: path => path.replace(/^\/api/, '') }, '/s/': 'http://127.0.0.1:4010' }
+      ? { '/api': { target: mockApi, rewrite: path => path.replace(/^\/api/, '') }, '/s/': mockApi }
       : undefined,
   },
 }));
