@@ -79,16 +79,19 @@ function App() {
 
   const [notice, setNotice] = useState<{ text: string; severity: 'success' | 'error' } | null>(null);
 
-  useEffect(() => {
-    fetch(apiUrl + 'User/@me/Balance', { credentials: 'include' }).then(async response => {
-      if (response.ok) {
-        const responseVal = Number(await response.text());
-        if (!isNaN(responseVal)) {
-          setUserBalance(responseVal);
-        }
+  const refreshBalance = useCallback(async () => {
+    try {
+      const response = await fetch(apiUrl + 'User/@me/Balance', { credentials: 'include' });
+      const balance = Number(await response.text());
+      if (response.ok && !isNaN(balance)) {
+        setUserBalance(balance);
       }
-  });
+    } catch {
+      // Keep showing the last known balance.
+    }
   }, []);
+
+  useEffect(() => { refreshBalance(); }, [refreshBalance]);
 
   // Returns the price of a sound that was played in Discord, and null if nothing was charged.
   const handleClick = useCallback(async (trackId: string, isRightClick: boolean): Promise<number | null> => {
@@ -134,18 +137,16 @@ function App() {
         return null;
       }
       const price = Number(await response.text());
-      if (isNaN(price)) {
-        return null;
-      }
-      setUserBalance(previous => previous - price);
-      return price;
+      // Ask the bot instead of subtracting: some accounts play for free, and time in voice earns points.
+      refreshBalance();
+      return isNaN(price) ? null : price;
     } catch (error) {
       // fetch() throws a TypeError when there is no answer at all.
       const text = error instanceof TypeError ? "Can't reach MedicBot. Try again in a moment." : (error as Error).message;
       setNotice({ text, severity: 'error' });
       return null;
     }
-  }, []);
+  }, [refreshBalance]);
 
   const handleSearchInputChaned = useMemo(
     () =>
